@@ -28,7 +28,7 @@ class TestSubaruSafety(common.PandaSafetyTest):
   STANDSTILL_THRESHOLD = 20  # 1kph (see dbc file)
   RELAY_MALFUNCTION_ADDR = 0x122
   RELAY_MALFUNCTION_BUS = 0
-  FWD_BLACKLISTED_ADDRS = {2: [290, 545, 802]}
+  FWD_BLACKLISTED_ADDRS = {2: [0x122, 0x221, 0x322]}
   FWD_BUS_LOOKUP = {0: 2, 2: 0}
 
   def setUp(self):
@@ -163,53 +163,6 @@ class TestSubaruSafety(common.PandaSafetyTest):
       self.safety.set_timer(RT_INTERVAL + 1)
       self.assertTrue(self._tx(self._torque_msg(sign * (MAX_RT_DELTA - 1))))
       self.assertTrue(self._tx(self._torque_msg(sign * (MAX_RT_DELTA + 1))))
-
-
-class TestSubaruLegacySafety(TestSubaruSafety):
-
-  TX_MSGS = [[0x164, 0], [0x221, 0], [0x322, 0]]
-  RELAY_MALFUNCTION_ADDR = 0x164
-  RELAY_MALFUNCTION_BUS = 0
-  FWD_BLACKLISTED_ADDRS = {2: [356, 545, 802]}
-  FWD_BUS_LOOKUP = {0: 2, 2: 0}
-
-  def setUp(self):
-    self.packer = CANPackerPanda("subaru_outback_2015_eyesight")
-    self.safety = libpandasafety_py.libpandasafety
-    self.safety.set_safety_hooks(Panda.SAFETY_SUBARU_LEGACY, 0)
-    self.safety.init_tests()
-
-  # subaru legacy safety doesn't have brake checks
-  def test_prev_brake(self):
-    pass
-
-  def test_not_allow_brake_when_moving(self):
-    pass
-
-  def test_allow_brake_at_zero_speed(self):
-    pass
-
-  # doesn't have speed checks either
-  def test_sample_speed(self):
-    pass
-
-  def _torque_driver_msg(self, torque):
-    # TODO: figure out if this scaling factor from the DBC is right.
-    # if it is, remove the scaling from here and put it in the safety code
-    values = {"Steer_Torque_Sensor": torque * 8}
-    return self.packer.make_can_msg_panda("Steering_Torque", 0, values)
-
-  def _torque_msg(self, torque):
-    values = {"LKAS_Command": torque}
-    return self.packer.make_can_msg_panda("ES_LKAS", 0, values)
-
-  def _gas_msg(self, gas):
-    values = {"Throttle_Pedal": gas}
-    return self.packer.make_can_msg_panda("Throttle", 0, values)
-
-  def _pcm_status_msg(self, enable):
-    values = {"Cruise_Activated": enable}
-    return self.packer.make_can_msg_panda("CruiseControl", 0, values)
 
 
 if __name__ == "__main__":
