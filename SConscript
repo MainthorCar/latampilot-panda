@@ -8,6 +8,9 @@ PREFIX = "arm-none-eabi-"
 BUILDER = "DEV"
 
 common_flags = []
+# capa 1: este firmware es para la placa panda del KommuAssist2 (Kedua)
+if os.environ.get("PANDA_KEDUA", "1") == "1":
+  common_flags += ["-DKA2_KEDUA"]
 
 if os.getenv("RELEASE"):
   BUILD_TYPE = "RELEASE"

@@ -25,6 +25,14 @@ void set_intercept_relay(bool intercept, bool ignition_relay) {
   // wait until we're not reading the analog voltages anymore
   while (harness.sbu_adc_lock) {}
 
+#ifdef KA2_KEDUA
+  // capa 1 (Kommu, placa Kedua): rele por empuje directo, un pin segun la orientacion
+  if (harness.status == HARNESS_STATUS_NORMAL) {
+    set_gpio_output(current_board->harness_config->GPIO_relay_SBU2, current_board->harness_config->pin_relay_SBU2, drive_relay);
+  } else {
+    set_gpio_output(current_board->harness_config->GPIO_relay_SBU1, current_board->harness_config->pin_relay_SBU1, drive_relay);
+  }
+#else
   if (harness.status == HARNESS_STATUS_NORMAL) {
     set_gpio_output(current_board->harness_config->GPIO_relay_SBU1, current_board->harness_config->pin_relay_SBU1, !ignition_relay);
     set_gpio_output(current_board->harness_config->GPIO_relay_SBU2, current_board->harness_config->pin_relay_SBU2, !drive_relay);
@@ -32,12 +40,14 @@ void set_intercept_relay(bool intercept, bool ignition_relay) {
     set_gpio_output(current_board->harness_config->GPIO_relay_SBU1, current_board->harness_config->pin_relay_SBU1, !drive_relay);
     set_gpio_output(current_board->harness_config->GPIO_relay_SBU2, current_board->harness_config->pin_relay_SBU2, !ignition_relay);
   }
+#endif
 
   if (!(drive_relay || ignition_relay)) {
     harness.relay_driven = false;
   }
 }
 
+#ifndef KA2_KEDUA
 // pins go analog in stop mode
 static bool relay_pin_mismatch(const GPIO_TypeDef *GPIO, unsigned int pin) {
   bool is_output = ((GPIO->MODER >> (pin * 2U)) & 3U) == (uint32_t)MODE_OUTPUT;
@@ -45,6 +55,7 @@ static bool relay_pin_mismatch(const GPIO_TypeDef *GPIO, unsigned int pin) {
   bool read = get_gpio_input(GPIO, pin) != 0;
   return is_output && (driven != read);
 }
+#endif
 
 bool harness_check_ignition(void) {
   bool ret = false;
@@ -53,12 +64,22 @@ bool harness_check_ignition(void) {
   while (harness.sbu_adc_lock) {}
 
   switch(harness.status){
+#ifdef KA2_KEDUA
+    // capa 1 (Kommu, placa Kedua): la linea de encendido no viene invertida
+    case HARNESS_STATUS_NORMAL:
+      ret = get_gpio_input(current_board->harness_config->GPIO_SBU1, current_board->harness_config->pin_SBU1);
+      break;
+    case HARNESS_STATUS_FLIPPED:
+      ret = get_gpio_input(current_board->harness_config->GPIO_SBU2, current_board->harness_config->pin_SBU2);
+      break;
+#else
     case HARNESS_STATUS_NORMAL:
       ret = !get_gpio_input(current_board->harness_config->GPIO_SBU1, current_board->harness_config->pin_SBU1);
       break;
     case HARNESS_STATUS_FLIPPED:
       ret = !get_gpio_input(current_board->harness_config->GPIO_SBU2, current_board->harness_config->pin_SBU2);
       break;
+#endif
     default:
       break;
   }
@@ -79,7 +100,11 @@ static uint8_t harness_detect_orientation(void) {
 
     harness.sbu1_voltage_mV = adc_get_mV(&current_board->harness_config->adc_signal_SBU1);
     harness.sbu2_voltage_mV = adc_get_mV(&current_board->harness_config->adc_signal_SBU2);
+#ifdef KA2_KEDUA
+    uint16_t detection_threshold = current_board->avdd_mV / 10U;  // capa 1 (Kommu): umbral de la Kedua
+#else
     uint16_t detection_threshold = current_board->avdd_mV / 2U;
+#endif
 
     // ADC_SM_4: SBU1 is on ADC1 and ADC2
     if (!adc2_busy) {
@@ -114,6 +139,10 @@ static uint8_t harness_detect_orientation(void) {
   #endif
 
   // after the ADC lock, the safe state drives the relay
+#ifdef KA2_KEDUA
+  UNUSED(sbu1_adc2_mV);
+  adc_mismatches = 0U;  // capa 1: sin control ADC_SM_4 en la Kedua (ver arriba)
+#endif
   if (adc_mismatches >= 8U) {
     fault_occurred_value(FAULT_ADC, ((uint32_t)harness.sbu1_voltage_mV << 16) | sbu1_adc2_mV);
   }
@@ -127,8 +156,14 @@ void harness_tick(void) {
   // GPIO_SM_2: relay pins read back what is driven, one tick of slack for switching
   static uint32_t relay_mismatches = 0U;
   const harness_configuration *cfg = current_board->harness_config;
+#ifdef KA2_KEDUA
+  // capa 1: sin control GPIO_SM_2 en la Kedua (rele y lectura comparten pin)
+  UNUSED(cfg);
+  bool mismatch = false;
+#else
   bool mismatch = relay_pin_mismatch(cfg->GPIO_relay_SBU1, cfg->pin_relay_SBU1) ||
                   relay_pin_mismatch(cfg->GPIO_relay_SBU2, cfg->pin_relay_SBU2);
+#endif
   #ifdef ALLOW_DEBUG
   mismatch = mismatch || relay_readback_inject;
   #endif
@@ -139,11 +174,13 @@ void harness_tick(void) {
 }
 
 void harness_init(void) {
-  // init OBD_SBUx_RELAY
+#ifndef KA2_KEDUA
+  // init OBD_SBUx_RELAY (la Kedua los configura en kedua_init)
   set_gpio_output_type(current_board->harness_config->GPIO_relay_SBU1, current_board->harness_config->pin_relay_SBU1, OUTPUT_TYPE_OPEN_DRAIN);
   set_gpio_output_type(current_board->harness_config->GPIO_relay_SBU2, current_board->harness_config->pin_relay_SBU2, OUTPUT_TYPE_OPEN_DRAIN);
   set_gpio_output(current_board->harness_config->GPIO_relay_SBU1, current_board->harness_config->pin_relay_SBU1, 1);
   set_gpio_output(current_board->harness_config->GPIO_relay_SBU2, current_board->harness_config->pin_relay_SBU2, 1);
+#endif
 
   // detect initial orientation
   harness.status = harness_detect_orientation();

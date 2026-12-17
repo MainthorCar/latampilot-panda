@@ -19,9 +19,15 @@
 #include "board/boards/red.h"
 #include "board/boards/tres.h"
 #include "board/boards/cuatro.h"
+#include "board/boards/kedua.h"
 
 
 void detect_board_type(void) {
+#ifdef KA2_KEDUA
+  // capa 1 (Kommu): Kedua no tiene pines de identificacion; este firmware es solo para el KA2
+  hw_type = HW_TYPE_KEDUA;
+  current_board = &board_kedua;
+#else
   // On STM32H7 pandas, we use two different sets of pins.
   const uint8_t id1 = detect_with_pull(GPIOF, 7, PULL_UP) |
                      (detect_with_pull(GPIOF, 8, PULL_UP) << 1U) |
@@ -53,6 +59,7 @@ void detect_board_type(void) {
 
   // check for non-supported board types
   assert_fatal(hw_type != HW_TYPE_UNKNOWN, "Unsupported board type\n");
+#endif
 }
 
 #endif  // BOARD_STM32H7_BOARD_H

@@ -60,6 +60,13 @@ void check_registers(void){
   calls = (uint8_t)((calls + 1U) % 60U);
   for(uint16_t i=0U; i<REGISTER_MAP_SIZE; i++){
     if((uint32_t) register_map[i].address != 0U){
+#ifdef KA2_KEDUA
+      // capa 1 (Kommu): el DMA cambia registros de SPI/DMA por hardware; no son una falla
+      const uint32_t reg_addr = (uint32_t)register_map[i].address;
+      if (((reg_addr >= 0x58020000U) && (reg_addr < 0x58025000U)) || ((reg_addr >= 0x58010000U) && (reg_addr < 0x58014000U))) {
+        continue;
+      }
+#endif
       ENTER_CRITICAL()
       if((*(register_map[i].address) & register_map[i].check_mask) != (register_map[i].value & register_map[i].check_mask)){
         if(!register_map[i].logged_fault || (calls == 0U)){

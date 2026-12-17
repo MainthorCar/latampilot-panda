@@ -5,6 +5,33 @@
 
 bool bootkick_reset_triggered = false;
 
+#ifdef KA2_KEDUA
+// capa 1 (Kommu): en la Kedua no hay linea para saber si el SOM arranco, asi que no hay
+// intento de reinicio; el latido de openpilot manda primero y no se patea en los primeros 25 s
+void bootkick_tick(bool ignition, bool recent_heartbeat) {
+  static uint8_t boot_counter = 0U;
+  static uint8_t bootkick_harness_status_prev = HARNESS_STATUS_NC;
+  static bool bootkick_ign_prev = false;
+  static BootState boot_state = BOOT_BOOTKICK;
+  const bool harness_inserted = (harness.status != bootkick_harness_status_prev) && (harness.status != HARNESS_STATUS_NC);
+  boot_counter = (boot_counter < UINT8_MAX) ? (boot_counter + 1U) : UINT8_MAX;
+
+  if (recent_heartbeat) {
+    // disable bootkick once openpilot is up
+    boot_state = BOOT_STANDBY;
+  } else if ((ignition && !bootkick_ign_prev) || harness_inserted) {
+    if (boot_counter > 25U) {
+      boot_state = BOOT_BOOTKICK;
+    }
+  } else {
+
+  }
+
+  bootkick_ign_prev = ignition;
+  bootkick_harness_status_prev = harness.status;
+  current_board->set_bootkick(boot_state);
+}
+#else
 void bootkick_tick(bool ignition, bool recent_heartbeat) {
   static uint8_t waiting_to_boot_countdown = 0;
   static uint8_t boot_reset_countdown = 0;
@@ -66,5 +93,6 @@ void bootkick_tick(bool ignition, bool recent_heartbeat) {
   }
   current_board->set_bootkick(boot_state);
 }
+#endif  // KA2_KEDUA
 
 #endif  // BOARD_DRIVERS_BOOTKICK_H

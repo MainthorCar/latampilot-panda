@@ -129,10 +129,18 @@ void can_init_all(void) {
 }
 
 void can_set_orientation(bool flipped) {
+#ifdef KA2_KEDUA
+  // capa 1 (Kommu): en la Kedua el bus principal no depende de la orientacion; solo se cruzan 1 y 2
+  bus_config[1].bus_lookup = flipped ? 2U : 1U;
+  bus_config[1].can_num_lookup = flipped ? 2U : 1U;
+  bus_config[2].bus_lookup = flipped ? 1U : 2U;
+  bus_config[2].can_num_lookup = flipped ? 1U : 2U;
+#else
   bus_config[0].bus_lookup = flipped ? 2U : 0U;
   bus_config[0].can_num_lookup = flipped ? 2U : 0U;
   bus_config[2].bus_lookup = flipped ? 0U : 2U;
   bus_config[2].can_num_lookup = flipped ? 0U : 2U;
+#endif
 }
 
 bool can_tx_check_min_slots_free(uint32_t min) {
